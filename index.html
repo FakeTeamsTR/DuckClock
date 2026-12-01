@@ -1,0 +1,168 @@
+<!--Ordek587-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Duck Clock</title>
+	<link rel="shortcut icon" href="assets/favicon.png" type="image/x-icon">
+	<style>
+		html, body {
+			margin: 0;
+			padding: 0;
+			height: 100%;
+			width: 100%;
+		}
+		body {
+			background: linear-gradient(180deg, #0091da, #569fff, #26ff00);
+			background-size: 100% 100%;
+			display: flex;
+			flex-direction: column;
+			justify-content: center;
+			align-items: center;
+			font-family: Arial, sans-serif;
+			color: #101820;
+			transition: background 2s ease, color 2s ease;
+		}
+		body.night {
+			background: linear-gradient(180deg, #0c314c, #113460, #1f9324);
+			color: #d5dce2;
+		}
+		p.p1 {
+			font-size: 5rem;
+		}
+		p.p2 {
+			font-size: 4rem;
+		}
+		p.p3 {
+			font-size: 2.5rem;
+		}
+		a.api {
+			font-size: 1.5rem;
+			text-decoration: none;
+			color: inherit;
+		}
+	</style>
+</head>
+<body>
+	<p class="p1" id="location">Detecting location...</p>
+	<p class="p2">
+		Time
+		<span id="clock">Loading...</span>
+	</p>
+	<p class="p3" id="timezone">Detecting timezone...</p>
+	<a href="https://www.timeanddate.com/time/map/" class="api">Time Zone Map</a>
+
+	<script>
+		const clock = document.getElementById("clock");
+		const locationText = document.getElementById("location");
+		const timezoneText = document.getElementById("timezone");
+
+		let timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+		function updateAppearance(currentTime) {
+			const hour = Number(
+				new Intl.DateTimeFormat("en-US", {
+					timeZone: timezone,
+					hour: "2-digit",
+					hourCycle: "h23"
+				}).format(currentTime)
+			);
+
+			document.body.classList.toggle(
+				"night",
+				hour >= 17 || hour < 7
+			);
+		}
+
+		function updateClock() {
+			const currentTime = new Date();
+
+			clock.textContent = new Intl.DateTimeFormat("en-GB", {
+				timeZone: timezone,
+				hour: "2-digit",
+				minute: "2-digit",
+				second: "2-digit",
+				hour12: false
+			}).format(currentTime);
+
+			updateAppearance(currentTime);
+		}
+
+		async function detectLocation(latitude, longitude) {
+			try {
+				const response = await fetch(
+					`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`
+				);
+
+				if (!response.ok) {
+					throw new Error("Location lookup failed.");
+				}
+
+				const data = await response.json();
+				const address = data.address;
+
+				const city = address.city ||
+					address.town ||
+					address.village ||
+					address.county ||
+					"Unknown location";
+
+				const country = address.country || "";
+
+				const timeResponse = await fetch(
+					`https://timeapi.io/api/timezone/coordinate?latitude=${latitude}&longitude=${longitude}`
+				);
+
+				if (!timeResponse.ok) {
+					throw new Error("Timezone lookup failed.");
+				}
+
+				const timeData = await timeResponse.json();
+
+				timezone = timeData.timeZone;
+
+				locationText.textContent = `${city}, ${country}`;
+				timezoneText.textContent = timezone;
+
+				updateClock();
+			} catch (error) {
+				locationText.textContent = "Location unavailable";
+				timezoneText.textContent = `Timezone: ${timezone}`;
+				console.error(error);
+			}
+		}
+
+		function handleLocation(position) {
+			detectLocation(
+				position.coords.latitude,
+				position.coords.longitude
+			);
+		}
+
+		function handleLocationError() {
+			locationText.textContent = "Location permission denied";
+			timezoneText.textContent = `Timezone: ${timezone}`;
+			updateClock();
+		}
+
+		if ("geolocation" in navigator) {
+			navigator.geolocation.getCurrentPosition(
+				handleLocation,
+				handleLocationError,
+				{
+					enableHighAccuracy: false,
+					timeout: 10000,
+					maximumAge: 300000
+				}
+			);
+		} else {
+			locationText.textContent = "Geolocation not supported";
+			updateClock();
+		}
+
+		updateClock();
+		setInterval(updateClock, 1000);
+	</script>
+</body>
+</html>
